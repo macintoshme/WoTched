@@ -3,6 +3,11 @@ name: e2e gate
 # The Phase-3 gate (ROADMAP): real Chromium + the unpacked MV3 build + a real
 # WoTcher over real HTTPS. The unit lane (`npm test`) stays hermetic; this
 # lane needs both repos, which CI checks out as siblings.
+#
+# NOTE: no actions/checkout here. Both repos use git's SHA-256 object format
+# (extensions.objectFormat=sha256), and the runner's checkout initializes a
+# SHA-1 repository — it cannot even name the event SHA (64 hex chars), so it
+# dies with "couldn't find remote ref". A plain sha256 clone fetches fine.
 
 on:
   push: {}
@@ -13,13 +18,18 @@ jobs:
   chrome-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          path: WoTched
-      - uses: actions/checkout@v4
-        with:
-          repository: macintoshme/WoTcher
-          path: WoTcher
+      - name: Clone WoTched (sha256 object format)
+        run: |
+          git init --object-format=sha256 WoTched
+          git -C WoTched remote add origin https://github.com/$GITHUB_REPOSITORY
+          git -C WoTched fetch --depth=1 origin '${{ github.sha }}'
+          git -C WoTched checkout --detach FETCH_HEAD
+      - name: Clone WoTcher (same)
+        run: |
+          git init --object-format=sha256 WoTcher
+          git -C WoTcher remote add origin https://github.com/macintoshme/WoTcher
+          git -C WoTcher fetch --depth=1 origin main
+          git -C WoTcher checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -56,9 +66,18 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - name: Clone WoTched (sha256 object format)
+        run: |
+          git init --object-format=sha256 WoTched
+          git -C WoTched remote add origin https://github.com/$GITHUB_REPOSITORY
+          git -C WoTched fetch --depth=1 origin '${{ github.sha }}'
+          git -C WoTched checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci && npm run build
-      - run: npx --yes web-ext lint --source dist/
+      - name: Build + web-ext lint
+        working-directory: WoTched
+        run: |
+          npm ci
+          npm run build
+          npx --yes web-ext lint --source dist/
