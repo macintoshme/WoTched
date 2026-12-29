@@ -1,0 +1,29 @@
+{
+  "name": "wotched",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Web-of-Trust browser extension: holds your identity key and address book, discovers WoTcher sites, publishes only what you share.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/hashes": "^1.5.0",
+    "@scure/base": "^1.2.1",
+    "canonicalize": "^2.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.290",
+    "@types/node": "^24.10.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.17.0",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^5.1.2"
+  }
+}

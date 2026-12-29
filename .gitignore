@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+# never commit keystores, vault exports, or backups (AGENTS.md)
+*.wotbackup
+*.key
