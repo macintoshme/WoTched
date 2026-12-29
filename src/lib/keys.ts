@@ -78,9 +78,16 @@ export interface WrappedIdentityKey {
   keyId: string;
 }
 
-/** The local wrapping key: AES-GCM 256, non-extractable, persists in IDB. */
+/** The local wrapping key: AES-GCM 256, non-extractable, persists in IDB.
+ * It also encrypts the address-book envelope (core/store.ts) — one local
+ * key, all usages; extractability stays false for every purpose. */
 export async function generateLocalAesKey(): Promise<CryptoKey> {
-  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
+  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'wrapKey',
+    'unwrapKey',
+    'encrypt',
+    'decrypt',
+  ]);
 }
 
 /** Creation ceremony: generate → export exactly once → wrap → discard. */

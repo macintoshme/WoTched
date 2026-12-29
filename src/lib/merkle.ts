@@ -54,6 +54,24 @@ export async function merkleRoot(leafHashes: string[]): Promise<string> {
   return level[0];
 }
 
+/** Inclusion proof for 1-based `index` (tests and the local audit replay). */
+export async function merkleProof(leafHashes: string[], index: number): Promise<ProofNode[]> {
+  if (index < 1 || index > leafHashes.length) throw new RangeError('index outside tree');
+  const proof: ProofNode[] = [];
+  let level = [...leafHashes];
+  let i = index - 1;
+  while (level.length > 1) {
+    if (level.length % 2 === 1) level.push(level[level.length - 1]);
+    const sibling = i % 2 === 0 ? i + 1 : i - 1;
+    proof.push({ hash: level[sibling], side: sibling < i ? 'left' : 'right' });
+    const next: string[] = [];
+    for (let j = 0; j < level.length; j += 2) next.push(await innerHash(level[j], level[j + 1]));
+    level = next;
+    i = Math.floor(i / 2);
+  }
+  return proof;
+}
+
 /**
  * Independent verification path (clients / audits use this). The side
  * sequence must encode the index's bits and the proof depth must match
