@@ -124,7 +124,14 @@ export class Vault {
   }
 
   async restoreIdentity(pkcs8: Uint8Array): Promise<string> {
-    const { aes } = await this.parts();
+    // Restoring on a FRESH device is the whole point of a backup (03):
+    // if this device has no local wrapping key yet, create one now — the
+    // imported key is then wrapped exactly like a locally generated one,
+    // and its key id is unchanged (the seal is the identity, not the box).
+    if (!(await this.keyStore.get<CryptoKey>(AES_KEY))) {
+      await this.keyStore.set(AES_KEY, await generateLocalAesKey());
+    }
+    const aes = (await this.keyStore.get<CryptoKey>(AES_KEY))!;
     const identity = await importIdentityPkcs8(pkcs8, aes);
     await this.keyStore.set(IDENTITY, toStored(identity));
     return identity.keyId;

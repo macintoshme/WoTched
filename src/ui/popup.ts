@@ -32,11 +32,11 @@ const LEVELS: { value: Level; label: string }[] = [
 ];
 
 async function confirmDialog(html: Node): Promise<boolean> {
-  const dlg = $('confirm') as HTMLDialogElement;
-  const body = $('confirm-body');
+  const dlg = $('#confirm') as HTMLDialogElement;
+  const body = $('#confirm-body');
   body.replaceChildren(html);
   return new Promise((resolve) => {
-    const yes = $('confirm-yes'), no = $('confirm-no');
+    const yes = $('#confirm-yes'), no = $('#confirm-no');
     const done = (v: boolean) => { dlg.close(); yes.onclick = no.onclick = null; resolve(v); };
     yes.onclick = () => done(true);
     no.onclick = () => done(false);
@@ -46,11 +46,29 @@ async function confirmDialog(html: Node): Promise<boolean> {
 
 let status!: StatusResponse;
 let tabOrigin = '';
+let lastJson = '';
 
 async function refresh(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  tabOrigin = tab?.url ? new URL(tab.url).origin : '';
+  // ?origin= pins the site section (automation and multi-monitor demos);
+  // otherwise the popup follows the active tab like a popup should.
+  const forced = new URLSearchParams(location.search).get('origin');
+  if (forced) {
+    try {
+      tabOrigin = new URL(forced).origin;
+    } catch {
+      /* garbage param: fall through to the active tab */
+    }
+  }
+  if (!tabOrigin) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    tabOrigin = tab?.url ? new URL(tab.url).origin : '';
+  }
   status = (await send({ t: 'status' })) as unknown as StatusResponse;
+  // Re-render only on real change: the 2s ticker below then costs nothing
+  // visually, and in-flight DOM (hover, clicks, transitions) is untouched.
+  const json = JSON.stringify(status);
+  if (json === lastJson) return;
+  lastJson = json;
   render();
 }
 
@@ -93,7 +111,31 @@ function identityCeremony(): HTMLElement {
     await refresh();
   };
   s.append(btn);
+  // A fresh install is exactly where restore matters most (second machine,
+  // after a lost profile) — so the restore path lives here too, not only
+  // behind an already-initialized identity.
+  s.append(el('h2', {}, 'Or restore a backup'));
+  const row = el('div', { class: 'row' });
+  const pwd = inp({ type: 'password', placeholder: 'backup passphrase', class: 'grow' });
+  const file = inp({ type: 'file', accept: '.json' });
+  const rbtn = el('button', {}, 'Restore from backup');
+  rbtn.onclick = () => void restoreFlow(pwd.value, file);
+  row.append(pwd, file, rbtn);
+  s.append(row);
   return s;
+}
+
+/** Restore shared by the ceremony view and the identity section. */
+async function restoreFlow(password: string, input: HTMLInputElement): Promise<void> {
+  const f = input.files?.[0];
+  if (!f) return void flash('Choose the backup file first.');
+  const text = await f.text();
+  const ok = await confirmDialog(el('div', {}, 'Restoring REPLACES this device’s identity and address book with the backup’s. Continue?'));
+  if (!ok) return;
+  const r = await send({ t: 'restore', text, password });
+  if (!r.ok) return void flash(String(r.error));
+  flash(`Restored key ${String(r.keyId).slice(0, 16)}…`);
+  await refresh();
 }
 
 function identitySection(): HTMLElement {
@@ -119,18 +161,7 @@ function identitySection(): HTMLElement {
   };
   const imp = inp({ type: 'file', accept: '.json' });
   const rbtn = el('button', {}, 'Restore from backup');
-  rbtn.onclick = async () => {
-    const file = imp.files?.[0];
-    if (!file) return void flash('Choose the backup file first.');
-    const text = await file.text();
-    const pwd = exp.value;
-    const ok = await confirmDialog(el('div', {}, 'Restoring REPLACES this device’s identity and address book with the backup’s. Continue?'));
-    if (!ok) return;
-    const r = await send({ t: 'restore', text, password: pwd });
-    if (!r.ok) return void flash(String(r.error));
-    flash(`Restored key ${String(r.keyId).slice(0, 16)}…`);
-    await refresh();
-  };
+  rbtn.onclick = () => void restoreFlow(exp.value, imp);
   row.append(exp, bbtn, imp, rbtn);
   s.append(row);
   return s;
@@ -348,3 +379,13 @@ function flash(text: string): void {
 }
 
 void refresh();
+
+// The popup lives while it is open, but discovery, grant handoffs, and
+// syncs happen in the background — so keep status fresh while the user
+// watches. Guarded: never clobber a form mid-typing or an open dialog.
+setInterval(() => {
+  if (document.querySelector('dialog[open]')) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+  void refresh();
+}, 2000);

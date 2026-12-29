@@ -83,4 +83,19 @@ describe('backup / restore (03)', () => {
     expect(backupText(blob)).not.toContain(Buffer.from(pkcs8).toString('base64')); // naive form
     expect(backupText(blob)).not.toContain('PRIVATE KEY');
   });
+
+  it('restores onto a factory-fresh device with no prior vault at all (03)', async () => {
+    const source = Vault.open(new MemoryKv(), new MemoryKv());
+    const keyId = await source.init();
+    const blob = await exportBackup(source, 'passphrase123', emptyBook(), FAST);
+    const { pkcs8, payload } = await openBackup(blob, 'passphrase123');
+
+    const fresh = Vault.open(new MemoryKv(), new MemoryKv()); // NEVER init()ed — the popup's restore-before-create path
+    const restored = await applyRestore(fresh, pkcs8, payload);
+    expect(restored.keyId).toBe(keyId); // the seal moved, untouched
+    expect((await fresh.status()).initialized).toBe(true);
+    // and the virgin-device identity can sign (accepted end-to-end in e2e too)
+    const signed = await fresh.withSigningKey(async (priv, meta) => !!priv && meta.keyId === keyId);
+    expect(signed).toBe(true);
+  });
 });

@@ -1,3 +1,4 @@
+import { utf8 } from './bytes.js';
 import { StrictJsonError } from './errors.js';
 
 /**
@@ -14,7 +15,7 @@ import { StrictJsonError } from './errors.js';
 const MAX_DEPTH = 64;
 
 export function strictParse(text: string, maxBytes = 1_048_576): unknown {
-  if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+  if (utf8(text).length > maxBytes) {
     throw new StrictJsonError(`input exceeds ${maxBytes} bytes`, 0);
   }
   let i = 0;
