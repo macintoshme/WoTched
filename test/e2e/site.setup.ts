@@ -20,7 +20,7 @@ export default async function setup(): Promise<() => void> {
   if (!existsSync(join(wotcher, 'package.json'))) {
     throw new Error(`WoTcher repo not found at ${wotcher} — clone it beside WoTched or set WOTCHER_DIR`);
   }
-  execFileSync('npm', ['run', 'build', '--workspaces', '--if-present'], { cwd: wotcher, stdio: 'inherit' });
+  execFileSync('npm', ['run', 'build'], { cwd: wotcher, stdio: 'inherit' }); // root script: topological order
 
   const state = mkdtempSync(join(tmpdir(), 'wotched-e2e-'));
   const info = join(state, 'info.json');

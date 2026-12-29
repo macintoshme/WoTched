@@ -37,7 +37,7 @@ jobs:
         working-directory: WoTcher
         run: |
           npm ci
-          npm run build --workspaces --if-present
+          npm run build
       - name: Build the extension
         working-directory: WoTched
         run: |
