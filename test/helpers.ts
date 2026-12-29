@@ -44,6 +44,9 @@ export class MockWoTcher {
   journal: string[] = [];
   voice: Voice | null = null;
   vouchSpread: VouchSpread = { state: 'active' };
+  /** self-disclosure levers (D022): served on GET + PUT like the real server */
+  override: 'none' | 'denied' | 'restored' = 'none';
+  sponsors = 0;
   token = 'test-session-token';
   now = 1_767_000_000;
   /** snapshot text to journal right before the NEXT PUT's CAS check —
@@ -119,6 +122,8 @@ export class MockWoTcher {
         snapshot: this.voice?.text ?? null,
         checkpoint: await this.checkpoint(),
         vouch_spread: this.vouchSpread,
+        override: this.override,
+        sponsors: this.sponsors,
       });
     }
 
@@ -157,6 +162,8 @@ export class MockWoTcher {
         inclusion_proof: { index: this.journal.length, size: leaves.length, path: await merkleProof(leaves, this.journal.length) },
         checkpoint: await this.checkpoint(),
         vouch_spread: this.vouchSpread,
+        override: this.override,
+        sponsors: this.sponsors,
       });
     }
 

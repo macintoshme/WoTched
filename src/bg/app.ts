@@ -42,6 +42,8 @@ export interface SiteStatus {
   policyEpoch?: number;
   slot?: number;
   spread?: { state: string; until?: number; reason?: string };
+  override?: 'none' | 'denied' | 'restored';
+  sponsors?: number;
   lastSyncOk?: boolean;
   lastError?: string;
 }
@@ -65,7 +67,7 @@ export type BgMessage =
   | { t: 'set-contact'; handle: string; level: Level; name?: string; note?: string }
   | { t: 'set-level'; handle: string; level: Level }
   | { t: 'delete-contact'; handle: string }
-  | { t: 'set-share'; origin: string; handle: string; level: Level }
+  | { t: 'set-share'; origin: string; handle: string; level: Level; governanceOnly?: boolean }
   | { t: 'remove-share'; origin: string; handle: string }
   | { t: 'report'; origin: string; input: ReportInput }
   | { t: 'sync'; origin?: string }
@@ -123,13 +125,20 @@ export class Bg {
       }
       case 'set-share': {
         const book = await this.loadBook();
-        await this.saveBook(setShare(book, msg.origin, msg.handle, msg.level));
+        const handle = normalizeHandle(msg.handle);
+        if (!handle) return { ok: false, error: 'not a valid email identity' };
+        // governanceOnly: a vote against a subject outside the book (06 #6) —
+        // the ledger row exists ONLY to carry this vote; deleting contacts
+        // never silently erases it (deleteContact keeps such rows)
+        await this.saveBook(setShare(book, msg.origin, handle, msg.level, { governanceOnly: msg.governanceOnly }));
         void this.syncAll(msg.origin);
         return { ok: true };
       }
       case 'remove-share': {
         const book = await this.loadBook();
-        await this.saveBook(removeShare(book, msg.origin, msg.handle));
+        const handle = normalizeHandle(msg.handle);
+        if (!handle) return { ok: false, error: 'not a valid email identity' };
+        await this.saveBook(removeShare(book, msg.origin, handle));
         void this.syncAll(msg.origin);
         return { ok: true };
       }
@@ -324,7 +333,7 @@ export class Bg {
     alarms.push(alarm);
     await this.deps.local.set(ALARMS, alarms.slice(-50));
     await this.updateBadge();
-    const title = alarm.kind === 'takeover' ? '⚠ Key takeover suspected' : alarm.kind === 'tamper' ? '⚠ WoTcher audit' : alarm.kind === 'spread' ? 'Vouch spread' : 'Policy update';
+    const title = alarm.kind === 'takeover' ? '⚠ Key takeover suspected' : alarm.kind === 'tamper' ? '⚠ WoTcher audit' : alarm.kind === 'spread' ? 'Vouch spread' : alarm.kind === 'override' ? 'Governance decision' : 'Policy update';
     this.deps.notify(`${alarm.kind}-${origin}-${alarms.length}`, title, alarmDetailText(alarm));
   }
 
@@ -347,6 +356,8 @@ export class Bg {
       policyEpoch: epoch[origin],
       slot: book.sites[origin]?.lastPublished?.slot,
       spread: book.sites[origin]?.spread,
+      override: book.sites[origin]?.override,
+      sponsors: book.sites[origin]?.sponsors,
     }));
     return {
       initialized: vault.initialized,
@@ -373,6 +384,10 @@ function alarmDetailText(a: Alarm): string {
       return a.spread.state === 'paused'
         ? `${a.origin}: spread paused pending moderator review — auto-expires ${fmtTime(a.spread.until)}; moderators can clear early.`
         : `${a.origin}: seasoning — your vouches go live around ${fmtTime(a.spread.until)}.`;
+    case 'override':
+      return a.override === 'denied'
+        ? `${a.origin}: a moderator vote is currently blocking your access here even though your class stands. Appeal to a moderator or the site owner — never silent.`
+        : `${a.origin}: the owner has overridden a moderator deny on your account — you are restored.`;
     case 'policy':
       return `${a.origin}: ${a.detail}. Your access may change at the next verdict.`;
   }

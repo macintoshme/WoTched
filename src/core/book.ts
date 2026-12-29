@@ -60,6 +60,10 @@ export interface SiteState {
   checkpoints: { size: number; root: string; text: string }[];
   /** last vouch_spread status seen (05/D018) — surfaced, never silent */
   spread?: { state: 'active' | 'seasoning' | 'paused'; until?: number; reason?: string };
+  /** last governance override seen against ME (04/D022 self-disclosure) */
+  override?: 'none' | 'denied' | 'restored';
+  /** live trust links supporting my access here (06 sole-sponsor warning) */
+  sponsors?: number;
 }
 
 export interface InventoryEntry {

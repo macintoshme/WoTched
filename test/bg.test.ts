@@ -155,4 +155,55 @@ describe('bg journey (02/03/04/06)', () => {
     const r = await b.bg.handle({ t: 'site-found', origin: ORIGIN, doc: b.doc({ origin: 'https://evil.example' }) });
     expect(r.ok).toBe(false);
   });
+
+  it('governance-only vote: a stranger gets a ledger row, ships sealed, survives deletes (06 #6)', async () => {
+    const b = await bgHarness();
+    await b.bg.handle({ t: 'init-identity' });
+    await b.bg.handle({ t: 'site-found', origin: ORIGIN, doc: b.doc() });
+    await b.bg.handle({ t: 'join', origin: ORIGIN, shares: {} });
+    await b.bg.handle({ t: 'grant', origin: ORIGIN, grant: GRANT });
+
+    // vote against a subject with NO contact row — mixed case must normalize
+    const r = await b.bg.handle({ t: 'set-share', origin: ORIGIN, handle: 'Spammer@Example.ORG', level: 'untrusted', governanceOnly: true });
+    expect(r.ok).toBe(true);
+    await b.bg.handle({ t: 'sync', origin: ORIGIN });
+    const st = await b.status();
+    expect(st.book.sites[ORIGIN]?.shares['spammer@example.org']).toMatchObject({ level: 'untrusted', governanceOnly: true });
+
+    // and it SHIPPED — the snapshot is the vote (04: entries are votes)
+    const { artifact } = await (await import('../src/lib/index.js')).verifySnapshot(b.h.mock.voice!.text, {
+      now: b.h.now(),
+      origin: ORIGIN,
+    });
+    expect(artifact.entries['spammer@example.org']?.level).toBe('untrusted');
+
+    // a non-identity is refused at the boundary, ledger untouched
+    const bad = await b.bg.handle({ t: 'set-share', origin: ORIGIN, handle: 'not-an-email', level: 'untrusted', governanceOnly: true });
+    expect(bad.ok).toBe(false);
+
+    // the standing vote is never silently erased by contact delete churn (06 #6)
+    await b.bg.handle({ t: 'set-contact', handle: 'spammer@example.org', level: 'trusted' });
+    await b.bg.handle({ t: 'delete-contact', handle: 'spammer@example.org' });
+    const st2 = await b.status();
+    expect(st2.book.sites[ORIGIN]?.shares['spammer@example.org']?.governanceOnly).toBe(true);
+    expect(st2.book.contacts['spammer@example.org']).toBeUndefined();
+  });
+
+  it('override + sponsors surface through status (D022 self-disclosure)', async () => {
+    const b = await bgHarness();
+    await b.bg.handle({ t: 'init-identity' });
+    await b.bg.handle({ t: 'site-found', origin: ORIGIN, doc: b.doc() });
+    await b.bg.handle({ t: 'join', origin: ORIGIN, shares: {} });
+    await b.bg.handle({ t: 'grant', origin: ORIGIN, grant: GRANT });
+    b.h.mock.override = 'denied';
+    b.h.mock.sponsors = 1;
+    await b.bg.handle({ t: 'sync', origin: ORIGIN });
+    const st = await b.status();
+    const site = st.sites.find((s) => s.origin === ORIGIN);
+    expect(site?.override).toBe('denied');
+    expect(site?.sponsors).toBe(1);
+    // and the transition is an alarm + notification, not a quiet book edit
+    expect(st.alarms.some((a) => a.kind === 'override' && a.override === 'denied')).toBe(true);
+    expect(b.notifications.some((n) => n.title === 'Governance decision')).toBe(true);
+  });
 });

@@ -75,7 +75,9 @@ export async function createIdentity(p: Page): Promise<string> {
 }
 
 export async function addContact(p: Page, handle: string): Promise<void> {
-  await p.locator('input[type="email"]').first().fill(handle);
+  // the address-book add row is the one with the someone@ placeholder —
+  // the popup legitimately holds several email inputs now (vote, report)
+  await p.locator('input[placeholder="someone@example.com"]').fill(handle);
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(p.locator('body')).toContainText(handle);
 }

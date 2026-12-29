@@ -172,9 +172,8 @@ function identitySection(): HTMLElement {
 function siteSection(state: string, site: StatusResponse['sites'][number]): HTMLElement {
   const s = el('section');
   s.append(el('h2', { style: 'margin-top:0' }, site.origin), el('div', { class: 'mut' }, `service key ${site.serviceKeyId?.slice(0, 14) ?? '?'}…`, site.slot ? ` · slot ${site.slot}` : ''));
-  if (site.spread && site.spread.state !== 'active') {
-    s.append(el('div', { class: 'warn' }, spreadText(site)));
-  }
+  const health = trustHealth(site);
+  if (health) s.append(health);
   if (state === 'found') s.append(joinWizard(site.origin));
   else s.append(consentLedger(site.origin));
   const sync = el('button', {}, 'Sync now');
@@ -184,6 +183,27 @@ function siteSection(state: string, site: StatusResponse['sites'][number]): HTML
   };
   s.append(el('div', { class: 'row' }, sync));
   return s;
+}
+
+/**
+ * Trust-health screens (06 #5, Phase 4): everything the server disclosed
+ * about MY standing here, rendered loud. Never silent: a `false`
+ * spread_ok or a standing override explains itself, or it does not exist.
+ */
+function trustHealth(site: StatusResponse['sites'][number]): HTMLElement | null {
+  const rows: HTMLElement[] = [];
+  if (site.spread && site.spread.state !== 'active') rows.push(el('div', { class: 'warn' }, spreadText(site)));
+  if (site.override === 'denied') {
+    rows.push(el('div', { class: 'warn' }, 'A moderator vote is blocking your access at this site — your class stands; only the site Owner can override the vote. Talk to the humans.'));
+  } else if (site.override === 'restored') {
+    rows.push(el('div', { class: 'warn' }, 'The site Owner is standing against a moderator deny on your account — your access here rests on that override, not on the graph.'));
+  }
+  // 06 sole-sponsor warning: exactly one live link holds you up here.
+  if (site.sponsors === 1) {
+    rows.push(el('div', { class: 'warn' }, 'You have exactly one trust relationship supporting your access here — if that one link goes, your access goes. More independent sponsors make you durable.'));
+  }
+  if (!rows.length) return null;
+  return el('div', { class: 'trust-health' }, ...rows);
 }
 
 function spreadText(site: StatusResponse['sites'][number]): string {
@@ -211,6 +231,9 @@ function joinWizard(origin: string): HTMLElement {
     table.append(el('tr', {}, el('td', {}, el('label', {}, box, ` ${c.name || c.handle}`)), el('td', {}, sel)));
   }
   if (boxes.length) w.append(table);
+  // D016: the level you pick here is a statement about their JUDGMENT,
+  // not just about liking them — the note must sit under the picker.
+  if (boxes.length) w.append(el('p', { class: 'mut' }, 'Trusted means you trust this person to provide trust to others: their vouches carry weight. If you don’t trust their judgment that far, set them to PoorJudgement.'));
   const btn = el('button', { class: 'good' }, 'Join this site');
   btn.onclick = async () => {
     const shares: Record<string, Level> = {};
@@ -257,6 +280,28 @@ function consentLedger(origin: string): HTMLElement {
   } else w.append(el('p', { class: 'mut' }, 'No contacts yet.'));
   const gov = Object.entries(site?.shares ?? {}).filter(([, v]) => v.governanceOnly);
   if (gov.length) w.append(el('div', { class: 'mut' }, `governance-only votes: ${gov.map(([h]) => h).join(', ')}`));
+
+  // Vote affordance (06 #6): a standing vote must never stall for lack of
+  // a contact row — voting someone NOT in your book creates an explicit
+  // governance-only entry (survives contact deletion by design).
+  const subj = inp({ placeholder: 'subject@example.com', type: 'email', class: 'grow' });
+  const voteLvl = levelSelect('untrusted');
+  const voteBtn = el('button', {}, 'Cast vote');
+  voteBtn.onclick = async () => {
+    const handle = subj.value.trim().toLowerCase();
+    if (!handle) return void flash('Who? Enter the subject’s email identity.');
+    const known = !!status.book.contacts[handle];
+    const ok = await confirmDialog(
+      el('div', {}, `You are voting `, el('b', {}, handle), ` as `, el('b', {}, voteLvl.value), ` at `, el('b', {}, origin),
+        `. It ships in your next snapshot to that site and becomes permanent history.`,
+        known ? '' : ` You have no contact row for them: this creates a governance-only entry, kept until you remove it.`)
+    );
+    if (!ok) return;
+    const r = await send({ t: 'set-share', origin, handle, level: voteLvl.value as Level, governanceOnly: !known });
+    if (!r.ok) return void flash(String(r.error));
+    await refresh();
+  };
+  w.append(el('div', { class: 'row' }, subj, voteLvl, voteBtn));
   return w;
 }
 
@@ -367,6 +412,10 @@ function alarmLine(a: StatusResponse['alarms'][number]): string {
       return `⚠ ${a.origin}: ${a.detail} ${t}`;
     case 'spread':
       return `${a.origin}: ${a.spread.state}${a.spread.until ? ` until ${new Date(a.spread.until * 1000).toLocaleString()}` : ''} — ${a.spread.reason ?? ''} ${t}`;
+    case 'override':
+      return a.override === 'denied'
+        ? `⚠ ${a.origin}: a moderator vote is blocking your access here even though your class stands. ${t}`
+        : `${a.origin}: the owner overrode a moderator deny — you are restored. ${t}`;
     case 'policy':
       return `${a.origin}: ${a.detail} ${t}`;
   }

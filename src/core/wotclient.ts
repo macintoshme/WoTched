@@ -48,6 +48,10 @@ export interface VouchSpread {
   reason?: string;
 }
 
+/** Governance override standing against the SESSION SUBJECT (04, D022):
+ * the server discloses it to the subject — the client must never be silent. */
+export type Override = 'none' | 'denied' | 'restored';
+
 export interface InclusionProof {
   index: number;
   size: number;
@@ -60,6 +64,8 @@ export interface SnapshotResponse {
   snapshot: string | null; // canonical text; the seal is re-verified client-side
   checkpoint: string; // fresh signed checkpoint
   vouch_spread: VouchSpread;
+  override?: Override; // self-disclosure (D022): governance state about ME
+  sponsors?: number; // live trust links supporting my access (06 sole-sponsor warning)
   history?: { seq: number; slot: number; signer_key_id: string; artifact: string; ingested_at: number }[];
 }
 
@@ -69,6 +75,8 @@ export interface PublishResponse {
   inclusion_proof: InclusionProof;
   checkpoint: string;
   vouch_spread: VouchSpread;
+  override?: Override;
+  sponsors?: number;
 }
 
 export interface SessionResponse {
@@ -175,7 +183,7 @@ export class WotcherClient {
 
   /** Reports/revocations travel verbatim too (invites do not exist here:
    * 07 routes them through the Owner CLI + API B). */
-  postMessage(canonicalArtifactText: string): Promise<{ seq: number; inclusion_proof: InclusionProof; checkpoint: string; vouch_spread: VouchSpread }> {
+  postMessage(canonicalArtifactText: string): Promise<{ seq: number; inclusion_proof: InclusionProof; checkpoint: string; vouch_spread: VouchSpread; override?: Override }> {
     return this.req('/api/v1/messages', { method: 'POST', body: canonicalArtifactText });
   }
 }

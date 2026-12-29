@@ -12,7 +12,7 @@ import {
 } from '../lib/index.js';
 import type { Vault } from './vault.js';
 import { projectEntries, recordPublished, keepCheckpoints, type Book, type Level, type SiteState } from './book.js';
-import { staleConflict, WotcherError, type InclusionProof, type VouchSpread, type WotcherClient } from './wotclient.js';
+import { staleConflict, WotcherError, type InclusionProof, type Override, type VouchSpread, type WotcherClient } from './wotclient.js';
 
 /**
  * Sync (06 #7): every sync is a compare-and-swap round-trip AND an audit.
@@ -37,6 +37,10 @@ export type Alarm =
   | { kind: 'rollback'; origin: string; at: number; local_slot: number; server_slot: number }
   | { kind: 'tamper'; origin: string; at: number; detail: string }
   | { kind: 'spread'; origin: string; at: number; spread: VouchSpread }
+  /** a governance override stands against US here (04/D022 self-disclosure).
+   * Raised on TRANSITION (none→denied etc.), not per-sync: a standing deny
+   * is a state, and alarms are events. */
+  | { kind: 'override'; origin: string; at: number; override: 'denied' | 'restored' }
   /** policy epoch changed at a site — access may change at next verdict (06 #8) */
   | { kind: 'policy'; origin: string; at: number; detail: string };
 
@@ -65,6 +69,10 @@ export async function syncSite(book: Book, origin: string, deps: SyncDeps): Prom
 
   const res = await deps.client.getSnapshot();
   const spread: VouchSpread | null = res.vouch_spread ?? null;
+  // self-disclosures (D022): governance state about US, from the server.
+  // 'none' normalizes to null: no standing state at all (nothing stored).
+  const override: Override | null = res.override && res.override !== 'none' ? res.override : null;
+  const sponsors = res.sponsors ?? null;
 
   // ---- checkpoint: service seal + monotonic journal growth (05) ----
   let checkpointAccepted = false;
@@ -121,8 +129,17 @@ export async function syncSite(book: Book, origin: string, deps: SyncDeps): Prom
 
   // ---- merge + push (CAS) ----
   const desired = projectEntries(book, origin);
+  // a standing override is disclosed on every sync; the ALARM is for the
+  // transition (none→denied, denied→restored): states are visible in the
+  // site section, alarms mark the moment they change. Never silent.
+  // (override is already narrowed to denied|restored|null — 'none' cleared.)
+  if (override && site.override !== override) {
+    alarms.push({ kind: 'override', origin, at: now(), override });
+  }
   const out = applySite(book, origin, {
     spread,
+    override,
+    sponsors,
     checkpoints: checkpointAccepted ? acceptCheckpoint(site, res.checkpoint) : site.checkpoints,
   });
 
@@ -209,8 +226,17 @@ async function pushSnapshot(
     for (const detail of appendProblems) alarms.push({ kind: 'tamper', origin, at: deps.now(), detail });
 
     const site = out.sites[origin];
+    // the PUT echoes the fresh self-disclosure; a mod vote landing between
+    // our GET and PUT is a legitimate transition — alarm the same way.
+    // 'none' normalizes to null (cleared) so the book never stores 'none'.
+    const putOverride: Override | null = res.override && res.override !== 'none' ? res.override : null;
+    if (putOverride && site.override !== putOverride) {
+      alarms.push({ kind: 'override', origin, at: deps.now(), override: putOverride });
+    }
     out = applySite(out, origin, {
       spread: res.vouch_spread ?? null,
+      override: putOverride,
+      sponsors: res.sponsors ?? null,
       checkpoints: appendProblems.length ? site.checkpoints : acceptCheckpoint(site, res.checkpoint),
     });
     return { book: out, slot: res.slot, seq: res.seq, spread: res.vouch_spread ?? null };
@@ -258,12 +284,19 @@ function differs(
 function applySite(
   book: Book,
   origin: string,
-  patch: { spread: VouchSpread | null; checkpoints: SiteState['checkpoints'] }
+  patch: {
+    spread: VouchSpread | null;
+    override?: Override | null;
+    sponsors?: number | null;
+    checkpoints: SiteState['checkpoints'];
+  }
 ): Book {
   const site = book.sites[origin];
   const next: SiteState = {
     ...site,
     spread: patch.spread ? { state: patch.spread.state, until: patch.spread.until, reason: patch.spread.reason } : undefined,
+    ...(patch.override === undefined ? {} : { override: patch.override ?? undefined }),
+    ...(patch.sponsors === undefined ? {} : { sponsors: patch.sponsors ?? undefined }),
     checkpoints: patch.checkpoints,
   };
   return { ...book, sites: { ...book.sites, [origin]: next } };

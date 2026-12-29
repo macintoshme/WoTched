@@ -146,6 +146,40 @@ describe('sync engine', () => {
     expect(r.book.sites[ORIGIN].spread?.until).toBe(h.now() + 604_800);
   });
 
+  it('a standing override raises ONE transition alarm, not one per sync (04/D022)', async () => {
+    const h = await harness();
+    h.mock.override = 'denied';
+    const r1 = await syncSite(h.book0, ORIGIN, deps(h)); // none → denied: ALARM
+    expect(r1.alarms.some((a) => a.kind === 'override' && a.override === 'denied')).toBe(true);
+    expect(r1.book.sites[ORIGIN].override).toBe('denied');
+    const r2 = await syncSite(r1.book, ORIGIN, deps(h)); // denied → denied: state, no new alarm
+    expect(r2.alarms.some((a) => a.kind === 'override')).toBe(false);
+    expect(r2.book.sites[ORIGIN].override).toBe('denied');
+    // restored is a fresh transition → a new alarm, and the state clears
+    h.mock.override = 'restored';
+    const r3 = await syncSite(r2.book, ORIGIN, deps(h));
+    expect(r3.alarms.some((a) => a.kind === 'override' && a.override === 'restored')).toBe(true);
+    expect(r3.book.sites[ORIGIN].override).toBe('restored');
+  });
+
+  it('override clears silently when the server withdraws it (no alarm for good news)', async () => {
+    const h = await harness();
+    h.mock.override = 'denied';
+    const r1 = await syncSite(h.book0, ORIGIN, deps(h));
+    expect(r1.book.sites[ORIGIN].override).toBe('denied');
+    h.mock.override = 'none';
+    const r2 = await syncSite(r1.book, ORIGIN, deps(h));
+    expect(r2.alarms.some((a) => a.kind === 'override')).toBe(false);
+    expect(r2.book.sites[ORIGIN].override).toBeUndefined();
+  });
+
+  it('the sole-sponsor count rides the sync and lands in the book (06)', async () => {
+    const h = await harness();
+    h.mock.sponsors = 1;
+    const r = await syncSite(h.book0, ORIGIN, deps(h));
+    expect(r.book.sites[ORIGIN].sponsors).toBe(1);
+  });
+
   it('un-joined sites refuse to sync at all', async () => {
     const h = await harness();
     const { emptyBook } = await import('../src/core/book.js');

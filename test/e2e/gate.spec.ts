@@ -147,3 +147,38 @@ test('backup: identity and slot state move to a fresh machine', async ({}, testI
     await machine2.close();
   }
 });
+
+test('trust health: the sole-sponsor warning shows in the wizard (Phase 4 gate)', async ({}, testInfo) => {
+  // The fixture seeds ONE edge into alice (Owner → alice) and the grant
+  // handoff requires verdict-allowed, so alice is the lane's extension
+  // user. She is the textbook sole-sponsor: one live link supports her
+  // access — the popup must say so, persistently (06 #5, Phase-4 gate).
+  // (A fresh browser = a fresh key on her handle: D013 rotation, allowed;
+  // her slot number therefore only ever grows — match any slot.)
+  const alice = await launchMachine(testInfo.outputPath('alice-health'));
+  try {
+    const pop = await openPopup(alice);
+    await createIdentity(pop);
+    const site = await alice.newPage();
+    await loginAt(site, 'alice@example.test');
+
+    // In the join wizard, with a contact listed: the D016 note sits under
+    // the level picker — a vouch is a statement about someone's JUDGMENT.
+    await addContact(pop, 'someone@example.test');
+    await expect(pop.locator('text=provide trust to others')).toBeVisible();
+
+    await pop.getByRole('button', { name: 'Join this site' }).click();
+    await confirmYes(pop);
+    await site.reload(); // logged-in visit: grant → exchange → the bind publish
+    await waitForPopupText(pop, /slot \d+/);
+
+    // The bind's sync pulled the self-disclosure: sponsors === 1 → the
+    // 06 sole-sponsor warning renders in the trust-health screen, and it
+    // keeps rendering — a state shown every time, never a one-shot toast.
+    await waitForPopupText(pop, /exactly one trust relationship/);
+    await site.reload();
+    await waitForPopupText(pop, /exactly one trust relationship/);
+  } finally {
+    await alice.close();
+  }
+});
