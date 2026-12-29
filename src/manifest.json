@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "WoTched",
+  "version": "0.1.0",
+  "description": "Web of Trust companion: your identity key, your address book, your consent. Sites only ever learn the entries you explicitly share with them.",
+  "permissions": ["storage", "alarms", "notifications", "tabs"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "WoTched — Web of Trust"
+  },
+  "icons": { "48": "icon.png", "128": "icon.png" }
+}

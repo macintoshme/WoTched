@@ -80,24 +80,33 @@ export interface SessionResponse {
 }
 
 /**
- * Fetch the discovery doc from the SITE origin, credentialed (06 #2), and
- * sanity-check it: origin must match the page it came from (a site may
- * name any WoTcher, but the doc must speak for THAT site), and the
- * service key id must be a well-formed wot1 id.
+ * Validate a discovery doc that allegedly came from `siteOrigin`. The
+ * content script fetches the file and forwards it (trusting nothing it
+ * forwards), and the background re-runs THIS on the other side of the
+ * message port — the origin rule lives in exactly one place. A doc naming
+ * a different origin is a WoTcher-swap attack (06 #2): refuse it here.
  */
-export async function discover(siteOrigin: string, fetchImpl: FetchImpl): Promise<DiscoveryDoc> {
-  const res = await fetchImpl(`${siteOrigin}/.well-known/wotcher`, { credentials: 'include' });
-  if (!res.ok) throw new WotcherError(res.status, 'discovery-unavailable', `status ${res.status}`);
-  const doc = (await res.json()) as DiscoveryDoc;
+export function validateDiscovery(siteOrigin: string, doc: DiscoveryDoc): DiscoveryDoc {
   if (doc.v !== 1) throw new WotcherError(502, 'discovery-version', `unsupported discovery v=${doc.v}`);
   if (doc.origin !== siteOrigin) {
-    // 06 #2: a doc speaking for another origin is a swap attack — surface loudly
     throw new WotcherError(502, 'discovery-origin-mismatch', `doc claims origin ${doc.origin} != ${siteOrigin}`);
   }
   if (typeof doc.service_key_id !== 'string' || !/^wot1[a-z0-9]+$/.test(doc.service_key_id)) {
     throw new WotcherError(502, 'discovery-key', 'service_key_id is not a wot1 key id');
   }
   return doc;
+}
+
+/**
+ * Fetch the discovery doc from the SITE origin, credentialed (06 #2), and
+ * sanity-check it. Kept for direct use/tests; the MV3 flow fetches in a
+ * content script and re-validates with `validateDiscovery`.
+ */
+export async function discover(siteOrigin: string, fetchImpl: FetchImpl): Promise<DiscoveryDoc> {
+  const res = await fetchImpl(`${siteOrigin}/.well-known/wotcher`, { credentials: 'include' });
+  if (!res.ok) throw new WotcherError(res.status, 'discovery-unavailable', `status ${res.status}`);
+  const doc = (await res.json()) as DiscoveryDoc;
+  return validateDiscovery(siteOrigin, doc);
 }
 
 export class WotcherClient {

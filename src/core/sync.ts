@@ -36,7 +36,9 @@ export type Alarm =
   | { kind: 'foreign-bind'; origin: string; at: number; found_key_id: string }
   | { kind: 'rollback'; origin: string; at: number; local_slot: number; server_slot: number }
   | { kind: 'tamper'; origin: string; at: number; detail: string }
-  | { kind: 'spread'; origin: string; at: number; spread: VouchSpread };
+  | { kind: 'spread'; origin: string; at: number; spread: VouchSpread }
+  /** policy epoch changed at a site — access may change at next verdict (06 #8) */
+  | { kind: 'policy'; origin: string; at: number; detail: string };
 
 export interface SyncDeps {
   client: WotcherClient;

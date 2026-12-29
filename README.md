@@ -26,11 +26,31 @@ use.
 
 ## Status
 
-Pre-implementation. The protocol and UX are specified in the WoTcher
-repo's planning docs — start at
-[`docs/06-extension.md`](https://github.com/macintoshme/WoTcher/blob/main/docs/06-extension.md);
-build order in [`docs/ROADMAP.md`](https://github.com/macintoshme/WoTcher/blob/main/docs/ROADMAP.md)
-(extension lands in Phase 3, after the service works end-to-end).
+Working dev build (Manifest V3). Build and load:
+
+```
+npm install
+npm run build          # → dist/
+```
+
+Then load `dist/` unpacked via `chrome://extensions` (developer mode).
+
+Implemented: key ceremony (non-extractable WebCrypto key, encrypted
+backup/restore), site discovery and inventory, the join wizard with
+per-entry publish consent, CAS snapshot sync with re-merge, and every
+audit from the spec — seal re-verification, checkpoint monotonicity,
+Merkle inclusion proofs, takeover/tamper/rollback alarms, and the
+`vouch_spread` (seasoning/pause) status surfaced rather than hidden.
+Reports are signed and attributed, as designed.
+
+Tests: 67 unit/integration tests, including a vendored copy of the
+WoTcher protocol conformance vectors — WoTched is an independent
+WebCrypto implementation, and those fixtures are what keep the two
+stacks byte-compatible.
+
+Still open for the Phase-3 gate (see ROADMAP): the end-to-end runs on
+real browsers (Chrome and Firefox), which a repo of unit tests honestly
+cannot sign for.
 
 ## License
 
