@@ -37,6 +37,7 @@ interface EvalVector {
     moderators: string[];
     anchors?: string[];
     spreadGate?: string[];
+    spreadGatePairs?: [string, string][];
     revoked?: string[];
   };
   snapshots: { handle: string; raw: string }[];
@@ -80,6 +81,7 @@ async function runVector(v: Vector): Promise<string | null> {
         moderatorKeyIds: v.config.moderators,
         anchorKeyIds: v.config.anchors,
         spreadGatedHandles: v.config.spreadGate,
+        spreadGatedPairs: v.config.spreadGatePairs?.map(([issuer, subject]) => ({ issuer, subject })),
         revokedKeyIds: v.config.revoked,
       },
       { now: v.now, origin: v.origin }
