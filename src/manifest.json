@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Web of Trust companion: your identity key, your address book, your consent. Sites only ever learn the entries you explicitly share with them.",
   "permissions": ["storage", "alarms", "notifications", "tabs"],
-  "background": { "service_worker": "bg.js" },
+  "background": { "service_worker": "bg.js", "scripts": ["bg.js"] },
   "content_scripts": [
     {
       "matches": ["https://*/*"],
@@ -17,5 +17,11 @@
     "default_popup": "popup.html",
     "default_title": "WoTched — Web of Trust"
   },
-  "icons": { "48": "icon.png", "128": "icon.png" }
+  "icons": { "128": "icon.png" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "wotched@wot.local",
+      "data_collection_permissions": { "required": ["none"], "optional": [] }
+    }
+  }
 }

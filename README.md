@@ -60,9 +60,11 @@ npm run e2e:browsers     # one-time Chromium download
 npm run build && npm run e2e
 ```
 
-Still open: the Firefox lane (web-ext lint runs advisory in CI; a full
-Firefox build needs an MV3 background shim — one small manifest task, not
-a rewrite) and manual verification on headed browser profiles.
+Still open: the Firefox lane — the manifest is now Firefox-compatible
+(`background.scripts` fallback, gecko add-on id, data-collection
+declaration; `web-ext lint` passes in CI) — what remains is one manual
+walk-through on a real Firefox install, since our automation lane is
+Chromium-only.
 
 
 ## License
