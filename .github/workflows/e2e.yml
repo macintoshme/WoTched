@@ -1,0 +1,64 @@
+name: e2e gate
+
+# The Phase-3 gate (ROADMAP): real Chromium + the unpacked MV3 build + a real
+# WoTcher over real HTTPS. The unit lane (`npm test`) stays hermetic; this
+# lane needs both repos, which CI checks out as siblings.
+
+on:
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  chrome-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: WoTched
+      - uses: actions/checkout@v4
+        with:
+          repository: macintoshme/WoTcher
+          path: WoTcher
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the WoTcher workspace (fixture site + service)
+        working-directory: WoTcher
+        run: |
+          npm ci
+          npm run build --workspaces --if-present
+      - name: Build the extension
+        working-directory: WoTched
+        run: |
+          npm ci
+          npm run build
+      - name: Install Chromium
+        working-directory: WoTched
+        run: npx playwright install --with-deps chromium
+      - name: Walk the gate
+        working-directory: WoTched
+        env:
+          WOTCHER_DIR: ${{ github.workspace }}/WoTcher
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: WoTched/test-results/
+          retention-days: 7
+
+  firefox-advisory:
+    # Firefox lane advisory (informational, never a green-light): web-ext
+    # lint catches manifest/permission mistakes Mozilla's review would flag.
+    # Full Firefox support needs an MV3 background shim — tracked in
+    # WoTched README + WoTcher docs/ROADMAP.md, not silently pretended here.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+      - run: npx --yes web-ext lint --source dist/

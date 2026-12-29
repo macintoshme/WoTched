@@ -6,3 +6,5 @@ dist/
 # never commit keystores, vault exports, or backups (AGENTS.md)
 *.wotbackup
 *.key
+test-results/
+playwright-report/

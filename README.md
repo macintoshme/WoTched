@@ -43,14 +43,27 @@ Merkle inclusion proofs, takeover/tamper/rollback alarms, and the
 `vouch_spread` (seasoning/pause) status surfaced rather than hidden.
 Reports are signed and attributed, as designed.
 
-Tests: 67 unit/integration tests, including a vendored copy of the
-WoTcher protocol conformance vectors — WoTched is an independent
-WebCrypto implementation, and those fixtures are what keep the two
-stacks byte-compatible.
+Tests: 68 unit/integration tests (`npm test` — hermetic, no browser),
+including a vendored copy of the WoTcher protocol conformance vectors —
+WoTched is an independent WebCrypto implementation, and those fixtures are
+what keep the two stacks byte-compatible.
 
-Still open for the Phase-3 gate (see ROADMAP): the end-to-end runs on
-real browsers (Chrome and Firefox), which a repo of unit tests honestly
-cannot sign for.
+Plus an end-to-end lane (`npm run e2e`) that is the actual Phase-3 gate:
+real Chromium loads this unpacked build against a real WoTcher site over
+real HTTPS, and walks the whole story — key ceremony, join wizard, the
+bind publish, vouch→admit, unshare→lockout-within-one-TTL, and
+backup→factory-fresh-machine→same-fingerprint→slot-continuation.
+
+```
+npm run e2e:browsers     # one-time Chromium download
+# requires the WoTcher repo checked out beside this one (or WOTCHER_DIR=…)
+npm run build && npm run e2e
+```
+
+Still open: the Firefox lane (web-ext lint runs advisory in CI; a full
+Firefox build needs an MV3 background shim — one small manifest task, not
+a rewrite) and manual verification on headed browser profiles.
+
 
 ## License
 

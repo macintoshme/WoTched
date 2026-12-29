@@ -118,6 +118,9 @@ export class WotcherClient {
   ) {}
 
   private async req<T>(path: string, init: RequestInit = {}, auth: 'bearer' | 'none' = 'bearer'): Promise<T> {
+    // NOTE: deliberately no `credentials` — API A authenticates by bearer
+    // token only. Cookies never ride these cross-origin (extension→site)
+    // requests, which is what makes WoTcher's open CORS on /api/v1 safe.
     const headers = new Headers(init.headers);
     if (auth === 'bearer') {
       const t = await this.token?.();
