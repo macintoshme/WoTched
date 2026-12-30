@@ -1,0 +1,51 @@
+name: firefox gate
+
+# The Firefox lane (ROADMAP Phase 5): build the gecko target, lint it with
+# web-ext, then load the real add-on into a real ESR Firefox and walk the
+# identity ceremony + persistence (test/e2e-firefox/). Playwright cannot
+# load extensions in Firefox, so this is a small direct Marionette client —
+# and it hard-fails here (FIREFOX_REQUIRED=1): a machine that cannot run
+# add-on code in CI is a gate failure, never a silent skip.
+#
+# NOTE: no actions/checkout — SHA-256 object format, see e2e.yml.
+
+on:
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  firefox-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone WoTched (sha256 object format)
+        run: |
+          git init --object-format=sha256 WoTched
+          git -C WoTched remote add origin https://github.com/$GITHUB_REPOSITORY
+          git -C WoTched fetch --depth=1 origin '${{ github.sha }}'
+          git -C WoTched checkout --detach FETCH_HEAD
+      - name: Install ESR Firefox
+        run: |
+          VER=$(curl -sf https://product-details.mozilla.org/1.0/firefox_versions.json | sed -n 's/.*"FIREFOX_ESR": *"\([^"]*\)".*/\1/p')
+          echo "firefox ESR $VER"
+          curl -sfL "https://archive.mozilla.org/pub/firefox/releases/${VER}/linux-x86_64/en-US/firefox-${VER}.tar.xz" -o ff.tar.xz
+          tar xJf ff.tar.xz -C "$HOME"
+          echo "FIREFOX_BIN=$HOME/firefox/firefox" >> "$GITHUB_ENV"
+          "$HOME/firefox/firefox" --version
+      - name: Build, lint, package
+        run: |
+          cd WoTched
+          npm ci
+          npm run build:firefox
+          npm run lint:firefox
+          npm run dist:firefox
+          npm run dist:smoke-companion
+      - name: Firefox smoke
+        run: |
+          cd WoTched
+          FIREFOX_REQUIRED=1 node test/e2e-firefox/smoke.mjs
+      - name: Upload add-on
+        uses: actions/upload-artifact@v4
+        with:
+          name: wotched-firefox
+          path: WoTched/web-ext-artifacts/wotched-*.zip

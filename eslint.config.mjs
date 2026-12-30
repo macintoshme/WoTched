@@ -3,7 +3,7 @@
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'test/vectors/**'] },
+  { ignores: ['**/dist/**', '**/dist-firefox/**', '**/web-ext-artifacts/**', '**/node_modules/**', 'test/vectors/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {

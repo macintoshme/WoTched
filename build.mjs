@@ -1,35 +1,51 @@
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, renameSync, writeFileSync } from 'node:fs';
 
-/** MV3 bundle: three IIFE entries + static assets → dist/ (load unpacked). */
+/**
+ * MV3 bundle: three IIFE entries + static assets → dist/ (load unpacked).
+ * `node build.mjs --firefox` writes the Firefox target to dist-firefox/:
+ * same code, esbuild's firefox target, and a manifest whose gecko block
+ * carries a strict_min_version. The floor is Firefox 129 because that is
+ * where WebCrypto gained Ed25519 (03: identity keys are Ed25519), and
+ * 121 because that is where MV3 service workers landed.
+ */
 
-rmSync('dist', { recursive: true, force: true });
-mkdirSync('dist', { recursive: true });
+const firefox = process.argv.includes('--firefox');
+const OUT = firefox ? 'dist-firefox' : 'dist';
+const ESB_TARGET = firefox ? 'firefox129' : 'chrome120';
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
 
 await build({
   entryPoints: ['src/bg/index.ts', 'src/content/index.ts', 'src/ui/popup.ts'],
   bundle: true,
   format: 'iife',
-  target: 'chrome120',
+  target: ESB_TARGET,
   platform: 'browser',
   legalComments: 'none',
-  outdir: 'dist',
+  outdir: OUT,
 });
 
-// flatten src/<name>/index.js → dist/<name>.js
+// flatten src/<name>/index.js → <out>/<name>.js
 for (const [from, to] of [
-  ['dist/bg/index.js', 'dist/bg.js'],
-  ['dist/content/index.js', 'dist/content.js'],
-  ['dist/ui/popup.js', 'dist/popup.js'],
+  [`${OUT}/bg/index.js`, `${OUT}/bg.js`],
+  [`${OUT}/content/index.js`, `${OUT}/content.js`],
+  [`${OUT}/ui/popup.js`, `${OUT}/popup.js`],
 ]) {
-  const { renameSync } = await import('node:fs');
   renameSync(from, to);
 }
-rmSync('dist/bg', { recursive: true, force: true });
-rmSync('dist/content', { recursive: true, force: true });
-rmSync('dist/ui', { recursive: true, force: true });
+rmSync(`${OUT}/bg`, { recursive: true, force: true });
+rmSync(`${OUT}/content`, { recursive: true, force: true });
+rmSync(`${OUT}/ui`, { recursive: true, force: true });
 
-cpSync('src/manifest.json', 'dist/manifest.json');
-cpSync('src/ui/popup.html', 'dist/popup.html');
-cpSync('src/ui/icon.png', 'dist/icon.png');
-console.log('dist/ built — load unpacked in chrome://extensions');
+if (firefox) {
+  const manifest = JSON.parse(readFileSync('src/manifest.json', 'utf8'));
+  manifest.browser_specific_settings.gecko.strict_min_version = '140.0'; // current ESR floor: Ed25519 WebCrypto (129) + data_collection_permissions (140)
+  writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n');
+} else {
+  cpSync('src/manifest.json', `${OUT}/manifest.json`);
+}
+cpSync('src/ui/popup.html', `${OUT}/popup.html`);
+cpSync('src/ui/icon.png', `${OUT}/icon.png`);
+console.log(`${OUT}/ built — ${firefox ? 'lint with web-ext, load temporarily in about:debugging' : 'load unpacked in chrome://extensions'}`);

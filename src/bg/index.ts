@@ -15,10 +15,15 @@ const bg = Bg.open({
   fetchImpl: (url, init) => fetch(url, init),
   now: () => Math.floor(Date.now() / 1000),
   notify: (id, title, body) => {
+    // Firefox (and Chrome 121+) promise this call: a missing API on some
+    // platforms throws synchronously; quota/collision failures reject.
+    // Neither is ever fatal (06: alarms are visible in the popup anyway).
     try {
-      chrome.notifications.create(`wotched-${id}`, { type: 'basic', iconUrl: 'icon.png', title, message: body });
+      void Promise.resolve(
+        chrome.notifications?.create(`wotched-${id}`, { type: 'basic', iconUrl: 'icon.png', title, message: body })
+      ).catch(() => undefined);
     } catch {
-      /* notification quota/id collisions are never fatal */
+      /* notification API absent (e.g. Firefox on some platforms) */
     }
   },
   setBadge: (text) => void chrome.action.setBadgeText({ text }).catch(() => undefined),

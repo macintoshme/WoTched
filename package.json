@@ -7,10 +7,15 @@
   "license": "Apache-2.0",
   "scripts": {
     "build": "node build.mjs",
+    "build:firefox": "node build.mjs --firefox",
+    "lint:firefox": "web-ext lint --source-dir dist-firefox",
+    "dist:firefox": "web-ext build --source-dir dist-firefox --artifacts-dir web-ext-artifacts --overwrite-dest",
+    "dist:smoke-companion": "web-ext build --source-dir test/e2e-firefox/companion --artifacts-dir web-ext-artifacts --overwrite-dest",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:firefox": "npm run build:firefox && npm run dist:firefox && npm run dist:smoke-companion && node test/e2e-firefox/smoke.mjs",
     "e2e:headed": "playwright test --headed",
     "e2e:browsers": "playwright install chromium --no-shell"
   },
@@ -28,6 +33,7 @@
     "eslint": "^9.17.0",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.18.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "web-ext": "^10.10.0"
   }
 }
