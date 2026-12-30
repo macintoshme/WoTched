@@ -10,3 +10,4 @@ web-ext-artifacts/
 *.key
 test-results/
 playwright-report/
+*.moz_log

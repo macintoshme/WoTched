@@ -39,7 +39,6 @@ jobs:
           npm run build:firefox
           npm run lint:firefox
           npm run dist:firefox
-          npm run dist:smoke-companion
       - name: Firefox smoke
         run: |
           cd WoTched

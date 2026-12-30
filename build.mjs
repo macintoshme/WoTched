@@ -42,6 +42,12 @@ rmSync(`${OUT}/ui`, { recursive: true, force: true });
 if (firefox) {
   const manifest = JSON.parse(readFileSync('src/manifest.json', 'utf8'));
   manifest.browser_specific_settings.gecko.strict_min_version = '140.0'; // current ESR floor: Ed25519 WebCrypto (129) + data_collection_permissions (140)
+  // Ship ONLY background.scripts: ESR builds refuse to start an MV3
+  // extension whose manifest selects the (disabled) service worker, and a
+  // service_worker key wins over scripts when both are present. Measured:
+  // with both keys the add-on installs, reports enabled — and never boots
+  // (no baseUri, no alarms). scripts-only starts everywhere.
+  manifest.background = { scripts: ['bg.js'] };
   writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n');
 } else {
   cpSync('src/manifest.json', `${OUT}/manifest.json`);
